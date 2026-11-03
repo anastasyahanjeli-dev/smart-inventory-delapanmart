@@ -1,12 +1,21 @@
 /**
  * API Service for DelapanMart DSS
- * Connects to FastAPI Backend
+ * Hybrid Mode:
+ * - Automatically uses ClientDSSEngine on Vercel (standalone mode, 0 external server required)
+ * - Or connects to FastAPI Backend if configured and running
  */
 
+import { dssEngine } from "./dssEngine.js";
+
+const isVercel = typeof window !== "undefined" && window.location.hostname.endsWith("vercel.app");
+const hasCustomBackend = Boolean(import.meta.env.VITE_API_BASE_URL);
+const isLocalVite = typeof window !== "undefined" && window.location.port === "5173";
+
+// Determine if we should prioritize the standalone client engine
+const preferClientEngine = isVercel && !hasCustomBackend;
+
 const API_BASE = import.meta.env.VITE_API_BASE_URL ||
-  ((typeof window !== "undefined" && window.location.port === "5173")
-    ? `http://${window.location.hostname}:8000/api`
-    : "/api");
+  (isLocalVite ? `http://${window.location.hostname}:8000/api` : "/api");
 
 async function parseError(res, defaultMsg) {
   try {
@@ -17,9 +26,9 @@ async function parseError(res, defaultMsg) {
       return JSON.stringify(err.detail);
     }
   } catch {
-    // Response bukan JSON (misal halaman HTML 404 Vercel atau 500 error)
+    // Response bukan JSON
   }
-  return `${defaultMsg} (HTTP ${res.status}: Backend API tidak terjangkau atau VITE_API_BASE_URL belum disetel)`;
+  return `${defaultMsg} (HTTP ${res.status})`;
 }
 
 async function safeJson(res, defaultMsg) {
@@ -29,109 +38,227 @@ async function safeJson(res, defaultMsg) {
   }
   const contentType = res.headers.get("content-type") || "";
   if (!contentType.includes("application/json")) {
-    throw new Error(
-      `Backend mengembalikan respons bukan JSON (${contentType || "text/html"}). Pastikan alamat API backend sudah benar.`
-    );
+    throw new Error(`Respons bukan JSON: ${contentType || "text/html"}`);
   }
   return res.json();
 }
 
 export async function fetchOverview() {
-  const res = await fetch(`${API_BASE}/inventory/overview`);
-  return safeJson(res, "Gagal memuat ringkasan persediaan");
+  if (preferClientEngine) {
+    return dssEngine.calculateOverview();
+  }
+  try {
+    const res = await fetch(`${API_BASE}/inventory/overview`);
+    return await safeJson(res, "Gagal memuat ringkasan persediaan");
+  } catch (err) {
+    console.warn("Backend FastAPI tidak tersedia, beralih ke Client DSS Engine:", err.message);
+    return dssEngine.calculateOverview();
+  }
 }
 
 export async function fetchProducts(search = "", category = "", status = "") {
-  const params = new URLSearchParams();
-  if (search) params.append("search", search);
-  if (category) params.append("category", category);
-  if (status) params.append("status", status);
+  if (preferClientEngine) {
+    return dssEngine.getProductsList(search, category, status);
+  }
+  try {
+    const params = new URLSearchParams();
+    if (search) params.append("search", search);
+    if (category) params.append("category", category);
+    if (status) params.append("status", status);
 
-  const res = await fetch(`${API_BASE}/inventory/products?${params.toString()}`);
-  return safeJson(res, "Gagal memuat data produk");
+    const res = await fetch(`${API_BASE}/inventory/products?${params.toString()}`);
+    return await safeJson(res, "Gagal memuat data produk");
+  } catch (err) {
+    return dssEngine.getProductsList(search, category, status);
+  }
 }
 
 export async function addProduct(productData) {
-  const res = await fetch(`${API_BASE}/inventory/products`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(productData),
-  });
-  return safeJson(res, "Gagal menambahkan produk");
+  if (preferClientEngine) {
+    return dssEngine.addProduct(productData);
+  }
+  try {
+    const res = await fetch(`${API_BASE}/inventory/products`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(productData),
+    });
+    return await safeJson(res, "Gagal menambahkan produk");
+  } catch (err) {
+    return dssEngine.addProduct(productData);
+  }
 }
 
 export async function updateProduct(productId, productData) {
-  const res = await fetch(`${API_BASE}/inventory/products/${productId}`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(productData),
-  });
-  return safeJson(res, "Gagal memperbarui produk");
+  if (preferClientEngine) {
+    return dssEngine.updateProduct(productId, productData);
+  }
+  try {
+    const res = await fetch(`${API_BASE}/inventory/products/${productId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(productData),
+    });
+    return await safeJson(res, "Gagal memperbarui produk");
+  } catch (err) {
+    return dssEngine.updateProduct(productId, productData);
+  }
 }
 
 export async function fetchParameters() {
-  const res = await fetch(`${API_BASE}/inventory/parameters`);
-  return safeJson(res, "Gagal memuat parameter");
+  if (preferClientEngine) {
+    return dssEngine.getParams();
+  }
+  try {
+    const res = await fetch(`${API_BASE}/inventory/parameters`);
+    return await safeJson(res, "Gagal memuat parameter");
+  } catch (err) {
+    return dssEngine.getParams();
+  }
 }
 
 export async function updateParameters(params) {
-  const res = await fetch(`${API_BASE}/inventory/parameters`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(params),
-  });
-  return safeJson(res, "Gagal memperbarui parameter");
+  if (preferClientEngine) {
+    dssEngine.setParams(params);
+    dssEngine.logActivity(
+      "Pengaturan Parameter",
+      `Parameter diperbarui (Lead time: ${params.default_lead_time_days}d, Safety: ${params.default_safety_stock_days}d)`
+    );
+    return { message: "Parameter keputusan berhasil diperbarui" };
+  }
+  try {
+    const res = await fetch(`${API_BASE}/inventory/parameters`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(params),
+    });
+    return await safeJson(res, "Gagal memperbarui parameter");
+  } catch (err) {
+    dssEngine.setParams(params);
+    return { message: "Parameter keputusan berhasil diperbarui" };
+  }
 }
 
 export async function resetParameters() {
-  const res = await fetch(`${API_BASE}/inventory/reset-parameters`, {
-    method: "POST",
-  });
-  return safeJson(res, "Gagal mereset parameter");
+  if (preferClientEngine) {
+    dssEngine.setParams({
+      analysis_period_days: 30,
+      default_lead_time_days: 3,
+      default_safety_stock_days: 2,
+      default_target_coverage_days: 7,
+      include_on_order: true,
+      enforce_pack_size: true,
+      enforce_moq: true,
+    });
+    dssEngine.logActivity("Pengaturan Parameter", "Parameter keputusan dikembalikan ke default pabrik");
+    return { message: "Parameter berhasil direset" };
+  }
+  try {
+    const res = await fetch(`${API_BASE}/inventory/reset-parameters`, {
+      method: "POST",
+    });
+    return await safeJson(res, "Gagal mereset parameter");
+  } catch (err) {
+    dssEngine.setParams({
+      analysis_period_days: 30,
+      default_lead_time_days: 3,
+      default_safety_stock_days: 2,
+      default_target_coverage_days: 7,
+      include_on_order: true,
+      enforce_pack_size: true,
+      enforce_moq: true,
+    });
+    return { message: "Parameter berhasil direset" };
+  }
 }
 
 export async function resetSimulation() {
-  const res = await fetch(`${API_BASE}/inventory/reset-simulation`, {
-    method: "POST",
-  });
-  return safeJson(res, "Gagal mereset dataset simulasi");
+  if (preferClientEngine) {
+    return dssEngine.resetSimulation();
+  }
+  try {
+    const res = await fetch(`${API_BASE}/inventory/reset-simulation`, {
+      method: "POST",
+    });
+    return await safeJson(res, "Gagal mereset dataset simulasi");
+  } catch (err) {
+    return dssEngine.resetSimulation();
+  }
 }
 
 export async function uploadImportFile(fileType, file) {
-  const formData = new FormData();
-  formData.append("file_type", fileType);
-  formData.append("file", file);
+  if (preferClientEngine) {
+    return await dssEngine.importFile(fileType, file);
+  }
+  try {
+    const formData = new FormData();
+    formData.append("file_type", fileType);
+    formData.append("file", file);
 
-  const res = await fetch(`${API_BASE}/inventory/import`, {
-    method: "POST",
-    body: formData,
-  });
-  return safeJson(res, "Gagal mengunggah file");
+    const res = await fetch(`${API_BASE}/inventory/import`, {
+      method: "POST",
+      body: formData,
+    });
+    return await safeJson(res, "Gagal mengunggah file");
+  } catch (err) {
+    console.warn("Backend import gagal, menjalankan import via Client DSS Engine:", err.message);
+    return await dssEngine.importFile(fileType, file);
+  }
 }
 
 export async function fetchAdminOverview() {
-  const res = await fetch(`${API_BASE}/admin/overview`);
-  return safeJson(res, "Gagal memuat overview admin");
+  if (preferClientEngine) {
+    return dssEngine.getAdminOverview();
+  }
+  try {
+    const res = await fetch(`${API_BASE}/admin/overview`);
+    return await safeJson(res, "Gagal memuat overview admin");
+  } catch (err) {
+    return dssEngine.getAdminOverview();
+  }
 }
 
 export async function fetchAdminHistory() {
-  const res = await fetch(`${API_BASE}/admin/history`);
-  return safeJson(res, "Gagal memuat riwayat import");
+  if (preferClientEngine) {
+    return { history: dssEngine.getAdminHistory() };
+  }
+  try {
+    const res = await fetch(`${API_BASE}/admin/history`);
+    return await safeJson(res, "Gagal memuat riwayat import");
+  } catch (err) {
+    return { history: dssEngine.getAdminHistory() };
+  }
 }
 
 export async function fetchAdminActivities() {
-  const res = await fetch(`${API_BASE}/admin/activities`);
-  return safeJson(res, "Gagal memuat aktivitas sistem");
+  if (preferClientEngine) {
+    return { activities: dssEngine.getAdminActivities() };
+  }
+  try {
+    const res = await fetch(`${API_BASE}/admin/activities`);
+    return await safeJson(res, "Gagal memuat aktivitas sistem");
+  } catch (err) {
+    return { activities: dssEngine.getAdminActivities() };
+  }
 }
 
 export async function clearAdminActivities() {
-  const res = await fetch(`${API_BASE}/admin/activities/clear`, {
-    method: "POST",
-  });
-  return safeJson(res, "Gagal membersihkan log aktivitas");
+  if (preferClientEngine) {
+    return dssEngine.clearAdminActivities();
+  }
+  try {
+    const res = await fetch(`${API_BASE}/admin/activities/clear`, {
+      method: "POST",
+    });
+    return await safeJson(res, "Gagal membersihkan log aktivitas");
+  } catch (err) {
+    return dssEngine.clearAdminActivities();
+  }
 }
 
 export function getExportRecommendationsUrl() {
+  if (preferClientEngine) {
+    return dssEngine.exportRecommendationsCsvUrl();
+  }
   return `${API_BASE}/export/recommendations`;
 }
-

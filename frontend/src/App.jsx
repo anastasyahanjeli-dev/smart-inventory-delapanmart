@@ -584,6 +584,7 @@ export default function App() {
                       await api.resetSimulation();
                       setSuccessMsg('Dataset simulasi prototype DelapanMart berhasil dimuat ulang!');
                       loadOverview();
+                      loadProducts();
                     }}
                     className="btn-primary"
                   >
@@ -609,6 +610,7 @@ export default function App() {
                           await api.uploadImportFile('products', e.target.files[0]);
                           setSuccessMsg(`File ${e.target.files[0].name} berhasil diunggah!`);
                           loadOverview();
+                          loadProducts();
                         } catch (err) {
                           setErrorMsg(err.message);
                         }
@@ -633,6 +635,7 @@ export default function App() {
                           await api.uploadImportFile('sales', e.target.files[0]);
                           setSuccessMsg(`File ${e.target.files[0].name} berhasil diunggah!`);
                           loadOverview();
+                          loadProducts();
                         } catch (err) {
                           setErrorMsg(err.message);
                         }
@@ -657,6 +660,7 @@ export default function App() {
                           await api.uploadImportFile('orders', e.target.files[0]);
                           setSuccessMsg(`File ${e.target.files[0].name} berhasil diunggah!`);
                           loadOverview();
+                          loadProducts();
                         } catch (err) {
                           setErrorMsg(err.message);
                         }
@@ -791,8 +795,7 @@ export default function App() {
                 </div>
                 <a
                   href={api.getExportRecommendationsUrl()}
-                  target="_blank"
-                  rel="noreferrer"
+                  download="rekomendasi_pembelian_delapanmart.csv"
                   className="btn-primary"
                 >
                   <Download size={16} /> Unduh CSV Rekomendasi
