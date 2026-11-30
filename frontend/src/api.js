@@ -5,7 +5,7 @@
  * - Or connects to FastAPI Backend if configured and running
  */
 
-import { dssEngine } from "./dssEngine.js";
+import { dssEngine, BUILTIN_TEST_SCENARIOS } from "./dssEngine.js";
 
 const isVercel = typeof window !== "undefined" && window.location.hostname.endsWith("vercel.app");
 const hasCustomBackend = Boolean(import.meta.env.VITE_API_BASE_URL);
@@ -41,6 +41,10 @@ async function safeJson(res, defaultMsg) {
     throw new Error(`Respons bukan JSON: ${contentType || "text/html"}`);
   }
   return res.json();
+}
+
+export function getBuiltinTestScenarios() {
+  return BUILTIN_TEST_SCENARIOS;
 }
 
 export async function fetchOverview() {
@@ -253,6 +257,34 @@ export async function clearAdminActivities() {
     return await safeJson(res, "Gagal membersihkan log aktivitas");
   } catch (err) {
     return dssEngine.clearAdminActivities();
+  }
+}
+
+export async function fetchFeedbacks() {
+  if (preferClientEngine) {
+    return dssEngine.getFeedbackList();
+  }
+  try {
+    const res = await fetch(`${API_BASE}/admin/feedback`);
+    return await safeJson(res, "Gagal memuat feedback");
+  } catch {
+    return dssEngine.getFeedbackList();
+  }
+}
+
+export async function submitFeedback(payload) {
+  if (preferClientEngine) {
+    return dssEngine.addFeedback(payload);
+  }
+  try {
+    const res = await fetch(`${API_BASE}/admin/feedback`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    return await safeJson(res, "Gagal menyimpan feedback");
+  } catch {
+    return dssEngine.addFeedback(payload);
   }
 }
 

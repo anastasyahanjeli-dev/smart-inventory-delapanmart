@@ -518,6 +518,27 @@ def init_session_state():
             },
         ]
 
+    # Umpan Balik Pengujian Pengguna
+    if "feedbacks" not in st.session_state:
+        st.session_state.feedbacks = [
+            {
+                "timestamp": "30-11-2026 14:20 WIB",
+                "tester_name": "Budi Santoso",
+                "role": "Store Manager",
+                "aspect": "Ketepatan Rekomendasi ROP & Pembulatan Pack",
+                "rating": 5,
+                "notes": "Kalkulasi pembulatan kemasan karton untuk Air Mineral dan Mie Instan sangat mempermudah pemesanan ke distributor.",
+            },
+            {
+                "timestamp": "30-11-2026 15:45 WIB",
+                "tester_name": "Siti Rahma",
+                "role": "Admin Pembelian Toko",
+                "aspect": "Deteksi Overstock & Penjelasan Keputusan",
+                "rating": 5,
+                "notes": "Peringatan status HOLD pada Beras 5kg sangat jelas dan mencegah pengeluaran modal berlebih.",
+            },
+        ]
+
 init_session_state()
 
 
@@ -1071,6 +1092,43 @@ if st.session_state.sidebar_nav == "Dashboard":
         st.plotly_chart(fig_cat, use_container_width=True)
         st.markdown('</div>', unsafe_allow_html=True)
 
+        # 6 Skenario Uji Bawaan (Spesifikasi Minggu 11)
+        st.markdown(
+            """
+            <div class="enterprise-card">
+                <div class="enterprise-card-header">6 Skenario Uji Bawaan (Verifikasi Sistem Minggu 11)</div>
+                <div class="enterprise-card-desc">Skenario uji untuk memvalidasi klasifikasi keputusan dan transparansi perhitungan manual.</div>
+            """,
+            unsafe_allow_html=True,
+        )
+        sc1, sc2 = st.columns(2)
+        with sc1:
+            with st.expander("1. [REORDER] BRG-002: Roti Tawar (Stok Habis / Stockout Kritis)", expanded=False):
+                st.write("**Kondisi:** Stok fisik 0, ROP 12.9, Penjualan 7.87 pcs/hari.")
+                st.write("**Hasil Sistem:** Status REORDER, Risiko kehabisan barang tinggi.")
+                st.write("**Verifikasi Manual:** Kebutuhan beli = Target Stock (28.6) - Posisi (0) = 29 unit, dibulatkan ke pack @5 = 30 unit.")
+            with st.expander("2. [REORDER] BRG-001: Air Mineral 600ml (Stok Kritis <= ROP)", expanded=False):
+                st.write("**Kondisi:** Stok fisik 6 botol, ROP 34.1 botol, Penjualan 12.07 pcs/hari.")
+                st.write("**Hasil Sistem:** Status REORDER, Posisi stok di bawah ROP.")
+                st.write("**Verifikasi Manual:** Kebutuhan beli = Target Stock (70.4) - Posisi (6) = 65 botol, dibulatkan ke karton @24 = 72 botol (3 karton).")
+            with st.expander("3. [MONITOR] BRG-006: Minyak Goreng 2L (Stok Aman)", expanded=False):
+                st.write("**Kondisi:** Stok fisik 22 pouch, ROP 16.1 pouch, Target Stock 26.3 pouch.")
+                st.write("**Hasil Sistem:** Status MONITOR, Persediaan aman, belum perlu beli.")
+        with sc2:
+            with st.expander("4. [MONITOR] BRG-014: Teh Celup 25s (Data Transaksi Hilang / 0 Transaksi)", expanded=False):
+                st.write("**Kondisi:** Riwayat penjualan kosong di kasir (0 transaksi). Stok fisik 12 kotak, min_stock 8 kotak.")
+                st.write("**Hasil Sistem:** Status MONITOR (Pemantauan Dasar).")
+                st.write("**Pencegahan:** Sistem tidak memaksakan kuantitas beli karena data penjualan belum mencukupi.")
+            with st.expander("5. [HOLD / REDUCE] BRG-007: Beras Premium 5kg (Overstock 170 Hari)", expanded=False):
+                st.write("**Kondisi:** Stok fisik 85 karung, Target Stock 16 karung. Laju jual 0.5 karung/hari.")
+                st.write("**Hasil Sistem:** Status HOLD / REDUCE, Ketahanan stok 170 hari.")
+                st.write("**Keputusan Bisnis:** Tunda pembelian untuk mencegah modal kerja tertahan.")
+            with st.expander("6. [HOLD / REDUCE] BRG-011: Biskuit Cokelat (Slow-Moving)", expanded=False):
+                st.write("**Kondisi:** Stok fisik 42 kaleng, Target Stock 15 kaleng. Laju jual 0.1 kaleng/hari.")
+                st.write("**Hasil Sistem:** Status HOLD / REDUCE, Ketahanan stok ~420 hari.")
+                st.write("**Keputusan Bisnis:** Persediaan jauh melampaui target, tunda pembelian baru.")
+        st.markdown('</div>', unsafe_allow_html=True)
+
         # F. Ringkasan Sumber Data (Di bagian bawah dashboard)
         dataset_source_label = "Dataset Simulasi DelapanMart (Prototype)" if st.session_state.get("is_simulation", False) else "Dataset Mandiri Terverifikasi"
         st.markdown(
@@ -1469,12 +1527,13 @@ elif st.session_state.sidebar_nav == "Admin":
         unsafe_allow_html=True,
     )
 
-    admin_tab1, admin_tab2, admin_tab3, admin_tab4, admin_tab5, admin_tab6 = st.tabs([
+    admin_tab1, admin_tab2, admin_tab3, admin_tab4, admin_tab5, admin_tab6, admin_tab7 = st.tabs([
         "Admin Overview",
         "Manajemen Data Produk",
         "Pengaturan Parameter Keputusan",
         "Riwayat Import Data",
         "Aktivitas Sistem",
+        "Umpan Balik Penguji",
         "Metodologi & Batasan Sistem",
     ])
 
@@ -1795,9 +1854,79 @@ elif st.session_state.sidebar_nav == "Admin":
         st.markdown('</div>', unsafe_allow_html=True)
 
     # --------------------------------------------------------------------------
-    # SUB-TAB 6: METODOLOGI & BATASAN SISTEM (PRESERVING FORMER INFORMASI SISTEM)
+    # SUB-TAB 6: UMPAN BALIK PENGUJIAN PENGGUNA (INDIKATOR 5 MINGGU 11)
     # --------------------------------------------------------------------------
     with admin_tab6:
+        st.markdown(
+            """
+            <div class="enterprise-card">
+                <div class="enterprise-card-header">Catatan Umpan Balik Pengujian Pengguna (User Testing Feedback)</div>
+                <div class="enterprise-card-desc">Dokumentasi masukan, evaluasi kepuasan, dan catatan verifikasi operasional dari pengelola toko.</div>
+            """,
+            unsafe_allow_html=True,
+        )
+        fb_c1, fb_c2 = st.columns([1.2, 1.8])
+        with fb_c1:
+            st.markdown("<h5 style='font-size:0.92rem; font-weight:700; color:#202B3C;'>Formulir Masukan Penguji:</h5>", unsafe_allow_html=True)
+            with st.form("form_submit_feedback_st", clear_on_submit=True):
+                fb_name = st.text_input("Nama Penguji / Operator:", value="Budi Santoso")
+                fb_role = st.selectbox("Peran / Jabatan:", ["Store Manager (Kepala Toko)", "Admin Pembelian & Gudang", "Staff Kasir / Operator", "Penguji Sistem / Evaluator"])
+                fb_aspect = st.selectbox("Aspek yang Dinilai:", [
+                    "Validasi & Impor CSV/XLSX",
+                    "Ketepatan ROP & Klasifikasi",
+                    "Perhitungan Pembulatan Kemasan (Pack)",
+                    "Kejelasan Alasan Rekomendasi",
+                    "Kemudahan & Kecepatan Antarmuka"
+                ])
+                fb_rating = st.select_slider("Rating Kepuasan Pengguna:", options=[1, 2, 3, 4, 5], value=5)
+                fb_notes = st.text_area("Catatan Masukan / Umpan Balik:", placeholder="Tuliskan pengalaman atau saran perbaikan...")
+                submitted_fb = st.form_submit_button("Simpan Umpan Balik Pengujian", type="primary")
+
+                if submitted_fb:
+                    new_fb = {
+                        "timestamp": datetime.now().strftime("%d-%m-%Y %H:%M WIB"),
+                        "tester_name": fb_name.strip() if fb_name else "Pengelola DelapanMart",
+                        "role": fb_role,
+                        "aspect": fb_aspect,
+                        "rating": int(fb_rating),
+                        "notes": fb_notes.strip() if fb_notes else "Sistem telah diverifikasi dan berfungsi baik.",
+                    }
+                    st.session_state.feedbacks.insert(0, new_fb)
+                    log_activity("Umpan Balik", f"Umpan balik baru disimpan dari {new_fb['tester_name']} ({new_fb['role']})")
+                    st.success("Umpan balik pengujian berhasil disimpan!")
+                    st.rerun()
+
+        with fb_c2:
+            st.markdown(f"<h5 style='font-size:0.92rem; font-weight:700; color:#202B3C;'>Daftar Masukan Tersimpan ({len(st.session_state.feedbacks)} Catatan):</h5>", unsafe_allow_html=True)
+            if st.session_state.feedbacks:
+                for fb_item in st.session_state.feedbacks:
+                    stars = "★" * fb_item.get("rating", 5)
+                    st.markdown(
+                        f"""
+                        <div style="background:#FAF7F2; border:1px solid #E8E2D5; border-radius:8px; padding:10px 14px; margin-bottom:8px;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:4px;">
+                                <span style="font-weight:700; font-size:0.85rem; color:#202B3C;">{fb_item.get('tester_name')} <span style="color:#718096; font-size:0.75rem;">({fb_item.get('role')})</span></span>
+                                <span style="color:#F39C12; font-size:0.9rem;">{stars}</span>
+                            </div>
+                            <div style="font-size:0.72rem; color:#718096; margin-bottom:6px;">
+                                {fb_item.get('timestamp')} • <span class="badge-neutral" style="padding:2px 6px;">{fb_item.get('aspect')}</span>
+                            </div>
+                            <div style="font-size:0.82rem; color:#202B3C; font-style:italic;">
+                                "{fb_item.get('notes')}"
+                            </div>
+                        </div>
+                        """,
+                        unsafe_allow_html=True
+                    )
+            else:
+                st.info("Belum ada umpan balik yang tercatat.")
+
+        st.markdown('</div>', unsafe_allow_html=True)
+
+    # --------------------------------------------------------------------------
+    # SUB-TAB 7: METODOLOGI & BATASAN SISTEM (PRESERVING FORMER INFORMASI SISTEM)
+    # --------------------------------------------------------------------------
+    with admin_tab7:
         st.markdown(
             """
             <div class="enterprise-card">

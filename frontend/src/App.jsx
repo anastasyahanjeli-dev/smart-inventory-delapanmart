@@ -545,6 +545,56 @@ export default function App() {
                 </div>
               </div>
 
+              {/* 6 Skenario Uji Bawaan Spesifikasi Minggu 11 */}
+              <div className="glass-card" style={{ marginBottom: '1.2rem' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.75rem', flexWrap: 'wrap', gap: 10 }}>
+                  <div>
+                    <h3 style={{ fontSize: '0.98rem', fontWeight: 700, margin: 0, color: 'var(--text-main)' }}>
+                      6 Skenario Uji Bawaan (Verifikasi Sistem Minggu 11)
+                    </h3>
+                    <p style={{ fontSize: '0.76rem', color: 'var(--text-secondary)', margin: '2px 0 0' }}>
+                      Klik salah satu kartu skenario untuk langsung membuka panel rincian & verifikasi rumus kalkulasi manual:
+                    </p>
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 12 }}>
+                  {api.getBuiltinTestScenarios().map((scn) => {
+                    const prod = priorityItems.find((p) => p.product_id === scn.code) || priorityItems[0];
+                    const badgeClass = scn.status === 'REORDER' ? 'badge-reorder' : (scn.status === 'HOLD / REDUCE' ? 'badge-hold' : 'badge-monitor');
+                    return (
+                      <div
+                        key={scn.id}
+                        className="glass-card"
+                        style={{
+                          cursor: 'pointer',
+                          padding: 12,
+                          border: '1px solid #E8E2D5',
+                          background: '#FAF7F2',
+                          borderRadius: 8,
+                        }}
+                        onClick={() => setSelectedProductDetail(prod)}
+                        title="Klik untuk membuka rincian kalkulasi manual"
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                          <span className={badgeClass} style={{ fontSize: '0.72rem' }}>{scn.status}</span>
+                          <span style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', fontWeight: 600 }}>{scn.code}</span>
+                        </div>
+                        <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--text-main)', marginBottom: 4 }}>
+                          {scn.title}
+                        </div>
+                        <div style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', lineHeight: 1.4, marginBottom: 8 }}>
+                          {scn.description}
+                        </div>
+                        <div style={{ fontSize: '0.72rem', color: '#315B91', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
+                          Verifikasi Rincian Rumus &rarr;
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Data Source Audit Footer */}
               <div className="glass-card" style={{ fontSize: '0.78rem' }}>
                 <div style={{ fontWeight: 700, color: 'var(--text-main)', marginBottom: 6 }}>Ringkasan Sumber Data & Auditabilitas</div>
@@ -900,9 +950,20 @@ export default function App() {
               </div>
             </div>
 
-            <div style={{ background: '#F5EFE6', border: '1px solid #E8E2D5', borderRadius: 8, padding: 12, fontSize: '0.82rem', marginBottom: 16 }}>
+            <div style={{ background: '#F5EFE6', border: '1px solid #E8E2D5', borderRadius: 8, padding: 12, fontSize: '0.82rem', marginBottom: 12 }}>
               <strong>Alasan Keputusan Sistem:</strong> {selectedProductDetail.primary_reason}
             </div>
+
+            {selectedProductDetail.calculation_steps && selectedProductDetail.calculation_steps.length > 0 && (
+              <div style={{ background: '#FAF7F2', border: '1px solid #E8E2D5', borderRadius: 8, padding: 12, fontSize: '0.78rem', marginBottom: 16 }}>
+                <strong style={{ display: 'block', marginBottom: 6, color: 'var(--text-main)' }}>Komponen & Langkah Perhitungan Manual:</strong>
+                <ul style={{ margin: 0, paddingLeft: 18, color: 'var(--text-secondary)', lineHeight: 1.5 }}>
+                  {selectedProductDetail.calculation_steps.map((step, idx) => (
+                    <li key={idx} style={{ marginBottom: 3 }}>{step}</li>
+                  ))}
+                </ul>
+              </div>
+            )}
 
             <button onClick={() => setSelectedProductDetail(null)} className="btn-secondary" style={{ width: '100%', justifyContent: 'center' }}>
               Tutup Rincian
@@ -924,23 +985,33 @@ function AdminModule({ onProductChange }) {
   const [activities, setActivities] = useState([]);
   const [params, setParams] = useState(null);
   const [products, setProducts] = useState([]);
+  const [feedbacks, setFeedbacks] = useState([]);
+  const [feedbackForm, setFeedbackForm] = useState({
+    tester_name: '',
+    role: 'Store Manager',
+    aspect: 'Validasi & Impor CSV/XLSX',
+    rating: 5,
+    notes: '',
+  });
   const [newProduct, setNewProduct] = useState({ product_id: '', product_name: '', category: 'Umum', unit: 'pcs', current_stock: 15, min_stock: 8, unit_cost: 6500 });
   const [msg, setMsg] = useState('');
 
   const loadAdminData = async () => {
     try {
-      const [ov, his, act, prm, prod] = await Promise.all([
+      const [ov, his, act, prm, prod, fb] = await Promise.all([
         api.fetchAdminOverview(),
         api.fetchAdminHistory(),
         api.fetchAdminActivities(),
         api.fetchParameters(),
         api.fetchProducts(),
+        api.fetchFeedbacks(),
       ]);
       setOverview(ov);
       setHistory(his.history || []);
       setActivities(act.activities || []);
       setParams(prm);
       setProducts(prod.products || []);
+      setFeedbacks(fb || []);
     } catch (e) {
       console.error(e);
     }
@@ -975,6 +1046,28 @@ function AdminModule({ onProductChange }) {
     }
   };
 
+  const handleSubmitFeedback = async (e) => {
+    e.preventDefault();
+    try {
+      await api.submitFeedback(feedbackForm);
+      setMsg('Catatan umpan balik pengujian pengguna berhasil disimpan!');
+      setFeedbackForm({ tester_name: '', role: 'Store Manager', aspect: 'Validasi & Impor CSV/XLSX', rating: 5, notes: '' });
+      loadAdminData();
+    } catch (e) {
+      alert(e.message);
+    }
+  };
+
+  const tabLabels = {
+    overview: 'Ringkasan',
+    products: 'Master Produk',
+    params: 'Parameter Keputusan',
+    history: 'Riwayat Berkas',
+    activities: 'Audit Trail',
+    feedback: 'Umpan Balik Penguji',
+    methodology: 'Metodologi DSS',
+  };
+
   return (
     <div>
       <div style={{ marginBottom: '1.2rem' }}>
@@ -992,19 +1085,14 @@ function AdminModule({ onProductChange }) {
 
       {/* Admin Tabs */}
       <div style={{ display: 'flex', gap: 6, borderBottom: '1px solid var(--border-color)', paddingBottom: 8, marginBottom: 16, overflowX: 'auto' }}>
-        {['overview', 'products', 'params', 'history', 'activities', 'methodology'].map((tab) => (
+        {['overview', 'products', 'params', 'history', 'activities', 'feedback', 'methodology'].map((tab) => (
           <button
             key={tab}
             onClick={() => setAdminTab(tab)}
             className={`btn-secondary ${adminTab === tab ? 'btn-primary' : ''}`}
-            style={{ textTransform: 'capitalize', fontSize: '0.8rem', padding: '6px 14px' }}
+            style={{ fontSize: '0.8rem', padding: '6px 14px' }}
           >
-            {tab === 'overview' && 'Overview'}
-            {tab === 'products' && 'Manajemen Produk'}
-            {tab === 'params' && 'Parameter Keputusan'}
-            {tab === 'history' && 'Riwayat Import'}
-            {tab === 'activities' && 'Aktivitas Sistem'}
-            {tab === 'methodology' && 'Metodologi DSS'}
+            {tabLabels[tab]}
           </button>
         ))}
       </div>
@@ -1277,6 +1365,121 @@ function AdminModule({ onProductChange }) {
                 ))}
               </tbody>
             </table>
+          </div>
+        </div>
+      )}
+
+      {/* Tab: Umpan Balik Penguji */}
+      {adminTab === 'feedback' && (
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 16 }}>
+          {/* Form Tambah Feedback */}
+          <div className="glass-card">
+            <h4 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: 6 }}>Formulir Umpan Balik Pengujian</h4>
+            <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: 14 }}>
+              Catat hasil evaluasi dan verifikasi operasional dari pengelola DelapanMart.
+            </p>
+            <form onSubmit={handleSubmitFeedback}>
+              <div style={{ marginBottom: 12 }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: 4 }}>Nama Penguji / Operator:</label>
+                <input
+                  type="text"
+                  className="form-input"
+                  value={feedbackForm.tester_name}
+                  onChange={(e) => setFeedbackForm({ ...feedbackForm, tester_name: e.target.value })}
+                  placeholder="Misal: Budi Santoso"
+                  required
+                />
+              </div>
+              <div style={{ marginBottom: 12 }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: 4 }}>Peran / Jabatan:</label>
+                <select
+                  className="form-input"
+                  value={feedbackForm.role}
+                  onChange={(e) => setFeedbackForm({ ...feedbackForm, role: e.target.value })}
+                >
+                  <option value="Store Manager">Store Manager (Kepala Toko)</option>
+                  <option value="Admin Pembelian">Admin Pembelian & Gudang</option>
+                  <option value="Staff Kasir">Staff Kasir / Operator</option>
+                  <option value="Penguji Sistem">Penguji Sistem / Evaluator</option>
+                </select>
+              </div>
+              <div style={{ marginBottom: 12 }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: 4 }}>Aspek yang Dinilai:</label>
+                <select
+                  className="form-input"
+                  value={feedbackForm.aspect}
+                  onChange={(e) => setFeedbackForm({ ...feedbackForm, aspect: e.target.value })}
+                >
+                  <option value="Validasi & Impor CSV/XLSX">Validasi & Impor CSV/XLSX</option>
+                  <option value="Ketepatan ROP & Klasifikasi">Ketepatan ROP & Klasifikasi (REORDER/MONITOR/HOLD)</option>
+                  <option value="Perhitungan Pembulatan Kemasan (Pack)">Perhitungan Pembulatan Kemasan (Pack Size & MOQ)</option>
+                  <option value="Kejelasan Alasan Rekomendasi">Kejelasan Alasan Rekomendasi</option>
+                  <option value="Kecepatan & Kemudahan Antarmuka">Kecepatan & Kemudahan Antarmuka</option>
+                </select>
+              </div>
+              <div style={{ marginBottom: 12 }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: 4 }}>Rating Kepuasan (1-5 Bintang):</label>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  {[1, 2, 3, 4, 5].map((star) => (
+                    <button
+                      type="button"
+                      key={star}
+                      onClick={() => setFeedbackForm({ ...feedbackForm, rating: star })}
+                      style={{
+                        padding: '6px 12px',
+                        borderRadius: 6,
+                        border: '1px solid #D5CBBF',
+                        background: feedbackForm.rating >= star ? '#F39C12' : '#FAF7F2',
+                        color: feedbackForm.rating >= star ? '#FFFFFF' : '#5C544B',
+                        cursor: 'pointer',
+                        fontWeight: 700,
+                        fontSize: '0.85rem'
+                      }}
+                    >
+                      ★ {star}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div style={{ marginBottom: 14 }}>
+                <label style={{ display: 'block', fontSize: '0.78rem', fontWeight: 600, marginBottom: 4 }}>Catatan / Masukan Pengujian:</label>
+                <textarea
+                  className="form-input"
+                  rows={3}
+                  value={feedbackForm.notes}
+                  onChange={(e) => setFeedbackForm({ ...feedbackForm, notes: e.target.value })}
+                  placeholder="Tuliskan pengalaman atau masukan perbaikan sistem..."
+                  required
+                />
+              </div>
+              <button type="submit" className="btn-primary" style={{ width: '100%', justifyContent: 'center' }}>
+                Simpan Umpan Balik Pengujian
+              </button>
+            </form>
+          </div>
+
+          {/* Daftar Feedback yang Tersimpan */}
+          <div className="glass-card">
+            <h4 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: 6 }}>Riwayat Umpan Balik Penguji</h4>
+            <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', marginBottom: 14 }}>
+              Total catatan tersimpan: {feedbacks.length} masukan.
+            </p>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: 420, overflowY: 'auto' }}>
+              {feedbacks.map((fb, idx) => (
+                <div key={idx} style={{ background: '#FAF7F2', border: '1px solid #E8E2D5', borderRadius: 8, padding: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                    <span style={{ fontWeight: 700, fontSize: '0.85rem', color: 'var(--text-main)' }}>{fb.tester_name} <span style={{ fontWeight: 500, fontSize: '0.75rem', color: 'var(--text-secondary)' }}>({fb.role})</span></span>
+                    <span style={{ color: '#F39C12', fontSize: '0.85rem' }}>{'★'.repeat(fb.rating)}</span>
+                  </div>
+                  <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)', marginBottom: 6 }}>
+                    {fb.timestamp} • <span className="badge-neutral" style={{ padding: '2px 6px' }}>{fb.aspect}</span>
+                  </div>
+                  <div style={{ fontSize: '0.8rem', color: 'var(--text-main)', fontStyle: 'italic' }}>
+                    "{fb.notes}"
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}

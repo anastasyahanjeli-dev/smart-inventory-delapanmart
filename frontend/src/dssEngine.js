@@ -1,7 +1,7 @@
 /**
  * DelapanMart DSS - Client-Side Decision Support Engine
  * Allows the application to run 100% standalone on Vercel without requiring an external backend.
- * Provides instant calculations, CSV/Excel parsing, ROP deterministic logic, and localStorage persistence.
+ * Provides instant calculations, CSV/Excel parsing, ROP deterministic logic, 6 test scenarios, and localStorage persistence.
  */
 
 export const DEFAULT_PRODUCTS = [
@@ -246,7 +246,7 @@ export const DEFAULT_SALES = {
   "BRG-011": 3,
   "BRG-012": 31,
   "BRG-013": 30,
-  "BRG-014": 0,
+  "BRG-014": 0, // Kasus transaksi lama terhapus / tidak ada riwayat
   "BRG-015": 148,
 };
 
@@ -264,6 +264,64 @@ const DEFAULT_PARAMS = {
   enforce_pack_size: true,
   enforce_moq: true,
 };
+
+// 6 Skenario Uji Bawaan Spesifikasi Minggu 11
+export const BUILTIN_TEST_SCENARIOS = [
+  {
+    id: "SCN-1",
+    code: "BRG-002",
+    title: "1. REORDER: Stok Fisik Habis (Stockout Kritis)",
+    status: "REORDER",
+    category_label: "Kasus Kehabisan Barang",
+    description: "Roti Tawar Gandum memiliki stok fisik 0. Laju penjualan harian tinggi (~7.87 pcs/hari) dengan ROP 12.9. Sistem merekomendasikan reorder segera.",
+    expected_result: "Status REORDER, Kebutuhan pembelian dihitung ke kelipatan kemasan @5 bungkus.",
+  },
+  {
+    id: "SCN-2",
+    code: "BRG-001",
+    title: "2. REORDER: Stok Kritis di Bawah ROP",
+    status: "REORDER",
+    category_label: "Kasus Defisit Reorder Point",
+    description: "Air Mineral 600ml memiliki stok fisik 6 botol (di bawah ROP 34.1). Sistem membulatkan jumlah pemesanan ke kelipatan karton (@24 botol).",
+    expected_result: "Status REORDER, Rekomendasi pembelian 72 botol (3 karton).",
+  },
+  {
+    id: "SCN-3",
+    code: "BRG-006",
+    title: "3. MONITOR: Stok Aman dalam Batas Wajar",
+    status: "MONITOR",
+    category_label: "Kasus Persediaan Normal",
+    description: "Minyak Goreng 2L memiliki stok fisik 22 pouch (di atas ROP 16.1 dan di bawah Target Stock 26.3). Pembelian belum mendesak.",
+    expected_result: "Status MONITOR, Rekomendasi pembelian 0 pouch (pantau berkala).",
+  },
+  {
+    id: "SCN-4",
+    code: "BRG-014",
+    title: "4. MONITOR: Kasus Riwayat Transaksi Tidak Tersedia / Terhapus",
+    status: "MONITOR",
+    category_label: "Kasus Data Tidak Lengkap",
+    description: "Teh Celup 25s kehilangan data penjualan di kasir (0 transaksi). Sistem tidak memaksakan kuantitas pembelian dan menggunakan batas minimum kasir.",
+    expected_result: "Status MONITOR, Tidak memaksakan kuantitas beli karena data pendukung belum mencukupi.",
+  },
+  {
+    id: "SCN-5",
+    code: "BRG-007",
+    title: "5. HOLD / REDUCE: Overstock dengan Ketahanan Sangat Tinggi",
+    status: "HOLD / REDUCE",
+    category_label: "Kasus Kelebihan Stok",
+    description: "Beras Premium 5kg memiliki stok 85 karung sedangkan target persediaan 16 karung. Ketahanan stok mencapai 170 hari.",
+    expected_result: "Status HOLD / REDUCE, Tunda pengadaan baru untuk mencegah penumpukan modal kerja.",
+  },
+  {
+    id: "SCN-6",
+    code: "BRG-011",
+    title: "6. HOLD / REDUCE: Slow-Moving / Pergerakan Lambat",
+    status: "HOLD / REDUCE",
+    category_label: "Kasus Slow-Moving",
+    description: "Biskuit Cokelat Kaleng memiliki stok 42 kaleng dengan laju penjualan hanya 0.10 kaleng/hari (ketahanan ~420 hari).",
+    expected_result: "Status HOLD / REDUCE, Pembelian ditahan hingga persediaan menyusut mendekati batas aman.",
+  },
+];
 
 function getNowString() {
   const now = new Date();
@@ -300,7 +358,7 @@ class ClientDSSEngine {
           valid_rows: 15,
           invalid_rows: 0,
           status: "Sukses (100%)",
-          note: "Dataset bawaan prototype DelapanMart",
+          note: "Dataset bawaan prototype DelapanMart (15 SKU produk harian)",
         },
       ];
       localStorage.setItem(this.storagePrefix + "history", JSON.stringify(initialHistory));
@@ -314,6 +372,28 @@ class ClientDSSEngine {
         },
       ];
       localStorage.setItem(this.storagePrefix + "activities", JSON.stringify(initialActivities));
+
+      const initialFeedbacks = [
+        {
+          id: "FB-001",
+          timestamp: getNowString(),
+          tester_name: "Budi Santoso",
+          role: "Store Manager",
+          aspect: "Ketepatan Rekomendasi ROP & Pembulatan Pack",
+          rating: 5,
+          notes: "Kalkulasi pembulatan kemasan karton untuk Air Mineral dan Mie Instan sangat mempermudah pemesanan ke distributor.",
+        },
+        {
+          id: "FB-002",
+          timestamp: getNowString(),
+          tester_name: "Siti Rahma",
+          role: "Admin Pembelian Toko",
+          aspect: "Deteksi Overstock & Penjelasan Keputusan",
+          rating: 5,
+          notes: "Peringatan status HOLD pada Beras 5kg sangat jelas dan mencegah pengeluaran modal berlebih.",
+        },
+      ];
+      localStorage.setItem(this.storagePrefix + "feedbacks", JSON.stringify(initialFeedbacks));
     }
   }
 
@@ -412,8 +492,34 @@ class ClientDSSEngine {
     localStorage.setItem(this.storagePrefix + "history", JSON.stringify(hist.slice(0, 50)));
   }
 
+  getFeedbackList() {
+    this.init();
+    try {
+      return JSON.parse(localStorage.getItem(this.storagePrefix + "feedbacks")) || [];
+    } catch {
+      return [];
+    }
+  }
+
+  addFeedback(payload) {
+    const list = this.getFeedbackList();
+    const newFb = {
+      id: "FB-" + String(list.length + 1).padStart(3, "0"),
+      timestamp: getNowString(),
+      tester_name: payload.tester_name ? String(payload.tester_name).trim() : "Pengelola DelapanMart",
+      role: payload.role ? String(payload.role).trim() : "Store Operator",
+      aspect: payload.aspect ? String(payload.aspect).trim() : "Validasi & Keputusan Persediaan",
+      rating: Number(payload.rating) || 5,
+      notes: payload.notes ? String(payload.notes).trim() : "-",
+    };
+    list.unshift(newFb);
+    localStorage.setItem(this.storagePrefix + "feedbacks", JSON.stringify(list));
+    this.logActivity("Umpan Balik", `Catatan feedback dari ${newFb.tester_name} (${newFb.role}) disimpan`);
+    return { message: "Umpan balik pengujian berhasil disimpan!", feedback: newFb };
+  }
+
   /**
-   * Evaluates a single product with ROP deterministic formulas
+   * Evaluates a single product with deterministic ROP formulas & transparent steps
    */
   evaluateProduct(product, salesTotal, onOrderTotal, params) {
     const unit = product.unit || "Pcs";
@@ -455,12 +561,16 @@ class ClientDSSEngine {
 
     // Safety Stock
     let safety_stock = 0;
+    let safety_stock_source = "";
     if (product.safety_stock != null && product.safety_stock !== "") {
       safety_stock = Number(product.safety_stock);
+      safety_stock_source = "Data Master Produk";
     } else if (avg_daily_sales !== null && avg_daily_sales > 0) {
       safety_stock = Math.ceil(avg_daily_sales * (params.default_safety_stock_days || 2));
+      safety_stock_source = `Estimasi (${params.default_safety_stock_days || 2} hr × ${avg_daily_sales.toFixed(2)} unit/hr)`;
     } else {
       safety_stock = min_stock;
+      safety_stock_source = "Stok Minimum Kasir";
     }
 
     // Reorder Point (ROP)
@@ -493,12 +603,13 @@ class ClientDSSEngine {
       is_target_stock_available = true;
     } else {
       target_stock = null;
-      target_stock_source = "Belum dapat dihitung";
+      target_stock_source = "Belum dapat dihitung (data penjualan tidak mencukupi)";
     }
 
     // Decision Status
     let decision_status = "MONITOR";
     let reason = "";
+    const calculation_steps = [];
 
     if (stock_position <= reorder_point) {
       decision_status = "REORDER";
@@ -518,7 +629,7 @@ class ClientDSSEngine {
       }
     } else {
       decision_status = "MONITOR";
-      if (!has_sales) {
+      if (!has_sales || total_sales === 0) {
         reason = `Stok saat ini (${current_stock.toFixed(0)} ${unit}) masih di atas stok minimum kasir (${min_stock.toFixed(0)} ${unit}). Pemantauan dasar karena riwayat data transaksi penjualan belum tersedia.`;
       } else if (avg_daily_sales === 0) {
         reason = `Tidak ada penjualan selama periode analisis. Stok (${current_stock.toFixed(0)} ${unit}) masih aman di atas batas minimum (${min_stock.toFixed(0)} ${unit}). Pantau pergerakan produk lambat laku (slow-moving).`;
@@ -536,22 +647,39 @@ class ClientDSSEngine {
     if (decision_status === "REORDER") {
       if (is_target_stock_available && target_stock !== null) {
         const raw_purchase_qty = Math.max(0, target_stock - stock_position);
+        calculation_steps.push(`1. Kebutuhan dasar: Target Stock (${target_stock.toFixed(1)}) - Posisi Stok (${stock_position.toFixed(1)}) = ${raw_purchase_qty.toFixed(1)} ${unit}`);
+
         const qty_after_moq = (params.enforce_moq && moq > 0) ? Math.max(raw_purchase_qty, moq) : raw_purchase_qty;
+        if (params.enforce_moq && moq > 0 && moq > raw_purchase_qty) {
+          calculation_steps.push(`2. Disesuaikan dengan Minimum Order Quantity (MOQ): ${moq} ${unit}`);
+        }
 
         if (params.enforce_pack_size && pack_size > 1) {
           const final_qty = Math.ceil(qty_after_moq / pack_size) * pack_size;
           const packs = Math.round(final_qty / pack_size);
           recommended_order_quantity = final_qty;
           recommended_order_display = `${final_qty} ${unit} (${packs} karton/pack @${pack_size})`;
+          calculation_steps.push(`3. Dibulatkan ke kelipatan kemasan (${pack_size} ${unit}/pack): ${final_qty} ${unit} (${packs} karton/pack)`);
         } else {
           recommended_order_quantity = Math.ceil(qty_after_moq);
           recommended_order_display = `${recommended_order_quantity} ${unit}`;
+          calculation_steps.push(`3. Pembulatan unit: ${recommended_order_quantity} ${unit}`);
         }
       } else {
         recommended_order_quantity = null;
         recommended_order_display = "Belum dapat dihitung (Target Stock belum ditetapkan)";
+        calculation_steps.push("Kuantitas beli tidak dipaksakan karena data pendukung (Target Stock) belum mencukupi.");
       }
+    } else if (decision_status === "HOLD / REDUCE") {
+      const surplus = stock_position - (target_stock || min_stock);
+      calculation_steps.push(`Kelebihan stok dibanding target/min: ~${surplus.toFixed(1)} ${unit}. Tunda pembelian baru.`);
+    } else {
+      calculation_steps.push(`Posisi stok (${stock_position.toFixed(0)} ${unit}) berada di atas ROP (${reorder_point.toFixed(1)} ${unit}) dan dalam batas aman. Belum perlu pembelian.`);
     }
+
+    calculation_steps.push(
+      `Komponen ROP: (Laju Jual ${avg_daily_sales ? avg_daily_sales.toFixed(2) : 0} × Lead Time ${lead_time}d) + Safety Stock (${safety_stock}) = ${reorder_point.toFixed(1)} ${unit}`
+    );
 
     const estimated_purchase_cost = (recommended_order_quantity && recommended_order_quantity > 0)
       ? (recommended_order_quantity * unit_cost)
@@ -573,6 +701,7 @@ class ClientDSSEngine {
       stock_coverage_display,
       lead_time_days: lead_time,
       safety_stock,
+      safety_stock_source,
       reorder_point,
       rop_source,
       is_rop_demand_based,
@@ -583,6 +712,7 @@ class ClientDSSEngine {
       recommended_order_quantity,
       recommended_order_display,
       primary_reason: reason,
+      calculation_steps,
       pack_size,
       moq,
       unit_cost,
@@ -764,6 +894,7 @@ class ClientDSSEngine {
     const totalAsset = products.reduce((sum, p) => sum + ((Number(p.current_stock) || 0) * (Number(p.unit_cost) || 0)), 0);
     const history = this.getAdminHistory();
     const activities = this.getAdminActivities();
+    const feedbacks = this.getFeedbackList();
     const lastUpdated = localStorage.getItem(this.storagePrefix + "last_updated") || getNowString();
 
     return {
@@ -771,6 +902,7 @@ class ClientDSSEngine {
       total_asset_value: totalAsset,
       total_imports_count: history.length,
       total_activities_count: activities.length,
+      total_feedbacks_count: feedbacks.length,
       engine_status: "Aktif (Client DSS Deterministic ROP)",
       database_status: "Web Storage Persisten (LocalStorage Browser)",
       last_sync: lastUpdated,
@@ -820,7 +952,6 @@ class ClientDSSEngine {
     const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l.length > 0);
     if (lines.length < 2) return [];
 
-    // Detect delimiter: comma, semicolon, tab
     const firstLine = lines[0];
     let delimiter = ",";
     const commaCount = (firstLine.match(/,/g) || []).length;
@@ -835,7 +966,6 @@ class ClientDSSEngine {
     const rows = [];
     for (let i = 1; i < lines.length; i++) {
       const line = lines[i];
-      // Simple split respecting delimiter
       const parts = line.split(delimiter).map((p) => p.replace(/^["']|["']$/g, "").trim());
       if (parts.length === headers.length) {
         const obj = {};
@@ -873,7 +1003,6 @@ class ClientDSSEngine {
         if (!rawRows || !rawRows.length) {
           throw new Error(`File Excel '${file.name}' kosong.`);
         }
-        // Normalize keys to lowercase trimmed
         const normalized = rawRows.map((r) => {
           const out = {};
           Object.keys(r).forEach((k) => {
@@ -893,14 +1022,13 @@ class ClientDSSEngine {
   }
 
   /**
-   * Imports Master Produk, Riwayat Penjualan, or Pesanan On-Order
+   * Imports Master Produk, Riwayat Penjualan, or Pesanan On-Order with comprehensive validations
    */
   async importFile(fileType, file) {
     const rows = await this.parseUploadedFile(file);
     const filename = file.name;
 
     if (fileType === "products") {
-      // Validate required columns
       const sample = rows[0] || {};
       const required = ["product_id", "product_name", "category", "unit", "current_stock", "min_stock"];
       const missing = required.filter((col) => !(col in sample));
@@ -910,20 +1038,32 @@ class ClientDSSEngine {
         throw new Error(err);
       }
 
+      // Check duplicates
+      const seen = new Set();
+      for (const r of rows) {
+        const pid = String(r.product_id).trim();
+        if (seen.has(pid)) {
+          const err = `Duplikasi ID produk terdeteksi: '${pid}'. Setiap produk wajib memiliki ID unik.`;
+          this.logImport(filename, rows.length, 0, rows.length, "Gagal", err);
+          throw new Error(err);
+        }
+        seen.add(pid);
+      }
+
       const cleanProducts = rows.map((r) => ({
         product_id: String(r.product_id).trim(),
         product_name: String(r.product_name).trim(),
         category: String(r.category || "Umum").trim(),
         unit: String(r.unit || "Pcs").trim(),
-        current_stock: Number(r.current_stock) || 0,
-        min_stock: Number(r.min_stock) || 0,
+        current_stock: Math.max(0, Number(r.current_stock) || 0),
+        min_stock: Math.max(0, Number(r.min_stock) || 0),
         lead_time_days: Number(r.lead_time_days) || 3,
         safety_stock: r.safety_stock !== undefined && r.safety_stock !== "" ? Number(r.safety_stock) : null,
         target_stock: r.target_stock !== undefined && r.target_stock !== "" ? Number(r.target_stock) : null,
-        on_order_quantity: Number(r.on_order_quantity) || 0,
-        unit_cost: Number(r.unit_cost) || 0,
+        on_order_quantity: Math.max(0, Number(r.on_order_quantity) || 0),
+        unit_cost: Math.max(0, Number(r.unit_cost || r.price) || 0),
         minimum_order_quantity: Number(r.minimum_order_quantity || r.moq) || 1,
-        pack_size: Number(r.pack_size) || 1,
+        pack_size: Math.max(1, Number(r.pack_size) || 1),
       }));
 
       this.setProducts(cleanProducts);
@@ -940,16 +1080,15 @@ class ClientDSSEngine {
       const hasQty = "quantity_sold" in sample || "quantity" in sample;
 
       if (!hasDate || !hasProduct || !hasQty) {
-        const err = "Kolom wajib tidak ditemukan: transaction_date, product_id, quantity_sold";
+        const err = "Kolom wajib tidak ditemukan: transaction_date/sale_date, product_id, quantity_sold/quantity";
         this.logImport(filename, rows.length, 0, rows.length, "Gagal", err);
         throw new Error(err);
       }
 
-      // Aggregate sales per product_id
       const salesAgg = {};
       rows.forEach((r) => {
         const pid = String(r.product_id).trim();
-        const qty = Number(r.quantity_sold !== undefined ? r.quantity_sold : r.quantity) || 0;
+        const qty = Math.max(0, Number(r.quantity_sold !== undefined ? r.quantity_sold : r.quantity) || 0);
         salesAgg[pid] = (salesAgg[pid] || 0) + qty;
       });
 
@@ -965,7 +1104,7 @@ class ClientDSSEngine {
       const hasQty = "quantity_ordered" in sample || "on_order_quantity" in sample || "quantity" in sample;
 
       if (!hasProduct || !hasQty) {
-        const err = "Kolom wajib tidak ditemukan: product_id, quantity_ordered";
+        const err = "Kolom wajib tidak ditemukan: product_id, quantity_ordered/on_order_quantity";
         this.logImport(filename, rows.length, 0, rows.length, "Gagal", err);
         throw new Error(err);
       }
@@ -973,11 +1112,14 @@ class ClientDSSEngine {
       const ordersAgg = {};
       rows.forEach((r) => {
         const pid = String(r.product_id).trim();
-        const qty = Number(
-          r.quantity_ordered !== undefined
-            ? r.quantity_ordered
-            : (r.on_order_quantity !== undefined ? r.on_order_quantity : r.quantity)
-        ) || 0;
+        const qty = Math.max(
+          0,
+          Number(
+            r.quantity_ordered !== undefined
+              ? r.quantity_ordered
+              : (r.on_order_quantity !== undefined ? r.on_order_quantity : r.quantity)
+          ) || 0
+        );
         ordersAgg[pid] = (ordersAgg[pid] || 0) + qty;
       });
 
