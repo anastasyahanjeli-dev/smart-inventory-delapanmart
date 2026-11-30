@@ -668,6 +668,15 @@ export default function App() {
                     }}
                     className="form-input"
                   />
+                  <div style={{ marginTop: 8 }}>
+                    <a
+                      href={api.getTemplateDownloadUrl('products')}
+                      download="1_data_master_produk.csv"
+                      style={{ fontSize: '0.74rem', color: '#315B91', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    >
+                      <Download size={13} /> Unduh Contoh File Master Produk (CSV)
+                    </a>
+                  </div>
                 </div>
 
                 {/* 2. Riwayat Penjualan */}
@@ -693,6 +702,15 @@ export default function App() {
                     }}
                     className="form-input"
                   />
+                  <div style={{ marginTop: 8 }}>
+                    <a
+                      href={api.getTemplateDownloadUrl('sales')}
+                      download="2_data_transaksi_penjualan.csv"
+                      style={{ fontSize: '0.74rem', color: '#315B91', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    >
+                      <Download size={13} /> Unduh Contoh File Riwayat Penjualan (CSV)
+                    </a>
+                  </div>
                 </div>
 
                 {/* 3. Pesanan On-Order */}
@@ -718,6 +736,15 @@ export default function App() {
                     }}
                     className="form-input"
                   />
+                  <div style={{ marginTop: 8 }}>
+                    <a
+                      href={api.getTemplateDownloadUrl('orders')}
+                      download="3_data_pesanan_on_order.csv"
+                      style={{ fontSize: '0.74rem', color: '#315B91', fontWeight: 600, display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                    >
+                      <Download size={13} /> Unduh Contoh File Pesanan On-Order (CSV)
+                    </a>
+                  </div>
                 </div>
               </div>
             </div>

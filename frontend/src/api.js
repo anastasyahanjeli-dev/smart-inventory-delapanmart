@@ -294,3 +294,7 @@ export function getExportRecommendationsUrl() {
   }
   return `${API_BASE}/export/recommendations`;
 }
+
+export function getTemplateDownloadUrl(type) {
+  return dssEngine.getTemplateDownloadUrl(type);
+}
