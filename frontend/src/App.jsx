@@ -755,11 +755,21 @@ export default function App() {
               ==================================================================== */}
           {currentNav === 'Analisis Persediaan' && (
             <div>
-              <div style={{ marginBottom: '1.2rem' }}>
-                <h1 style={{ fontSize: '1.65rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>Analisis Posisi & Cakupan</h1>
-                <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginTop: 4 }}>
-                  Pemeriksaan laju penjualan harian, ketahanan stok (Coverage Days), dan titik ROP.
-                </p>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.2rem', flexWrap: 'wrap', gap: 12 }}>
+                <div>
+                  <h1 style={{ fontSize: '1.65rem', fontWeight: 800, color: 'var(--text-main)', margin: 0 }}>Analisis Posisi & Cakupan</h1>
+                  <p style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', marginTop: 4 }}>
+                    Pemeriksaan laju penjualan harian, ketahanan stok (Coverage Days), dan titik ROP.
+                  </p>
+                </div>
+                <a
+                  href={api.getExportAnalysisUrl(searchQuery)}
+                  download="laporan_analisis_persediaan_delapanmart.csv"
+                  className="btn-primary"
+                  style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+                >
+                  <Download size={15} /> Ekspor Laporan Analisis (CSV)
+                </a>
               </div>
 
               {/* Filters */}
@@ -1198,7 +1208,17 @@ function AdminModule({ onProductChange }) {
           </div>
 
           <div className="glass-card">
-            <h4 style={{ fontSize: '1rem', fontWeight: 700, marginBottom: 12 }}>Daftar Master Produk ({products.length} SKU)</h4>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 8 }}>
+              <h4 style={{ fontSize: '1rem', fontWeight: 700, margin: 0 }}>Daftar Master Produk ({products.length} SKU)</h4>
+              <a
+                href={api.getExportProductsMasterUrl()}
+                download="master_produk_delapanmart.csv"
+                className="btn-secondary"
+                style={{ fontSize: '0.78rem', padding: '5px 12px', display: 'inline-flex', alignItems: 'center', gap: 4 }}
+              >
+                <Download size={13} /> Ekspor Master Produk (CSV)
+              </a>
+            </div>
             <div className="table-wrapper">
               <table className="enterprise-table">
                 <thead>

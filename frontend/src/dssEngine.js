@@ -1242,6 +1242,85 @@ PRD-114,24,Dalam Pengiriman,2026-11-05`;
     const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
     return URL.createObjectURL(blob);
   }
+
+  exportProductsMasterCsvUrl() {
+    const products = this.getProducts();
+    const headers = [
+      "product_id",
+      "product_name",
+      "category",
+      "unit",
+      "current_stock",
+      "min_stock",
+      "lead_time_days",
+      "safety_stock",
+      "target_stock",
+      "on_order_quantity",
+      "unit_cost",
+      "minimum_order_quantity",
+      "pack_size",
+    ];
+    const lines = [headers.join(",")];
+    products.forEach((p) => {
+      const row = headers.map((h) => {
+        let val = p[h] !== undefined && p[h] !== null ? p[h] : "";
+        const str = String(val).replace(/"/g, '""');
+        return `"${str}"`;
+      });
+      lines.push(row.join(","));
+    });
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    return URL.createObjectURL(blob);
+  }
+
+  exportAnalysisCsvUrl(search = "", category = "", status = "") {
+    const res = this.getProductsList(search, category, status);
+    const headers = [
+      "product_id",
+      "product_name",
+      "category",
+      "unit",
+      "current_stock",
+      "on_order_quantity",
+      "stock_position",
+      "avg_daily_sales",
+      "stock_coverage_days",
+      "lead_time_days",
+      "safety_stock",
+      "reorder_point",
+      "target_stock",
+      "decision_status",
+      "unit_cost",
+      "asset_value",
+      "primary_reason",
+    ];
+    const lines = [headers.join(",")];
+    res.products.forEach((p) => {
+      const asset_val = (p.current_stock || 0) * (p.unit_cost || 0);
+      const row = [
+        p.product_id,
+        p.product_name,
+        p.category,
+        p.unit,
+        p.current_stock,
+        p.on_order_quantity,
+        p.stock_position,
+        p.avg_daily_sales != null ? p.avg_daily_sales : "",
+        p.stock_coverage_days != null ? p.stock_coverage_days : "",
+        p.lead_time_days,
+        p.safety_stock,
+        p.reorder_point,
+        p.target_stock != null ? p.target_stock : "",
+        p.decision_status,
+        p.unit_cost,
+        asset_val,
+        p.primary_reason,
+      ].map((v) => `"${String(v !== undefined && v !== null ? v : "").replace(/"/g, '""')}"`);
+      lines.push(row.join(","));
+    });
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8;" });
+    return URL.createObjectURL(blob);
+  }
 }
 
 export const dssEngine = new ClientDSSEngine();

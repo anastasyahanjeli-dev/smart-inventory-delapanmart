@@ -295,6 +295,14 @@ export function getExportRecommendationsUrl() {
   return `${API_BASE}/export/recommendations`;
 }
 
+export function getExportProductsMasterUrl() {
+  return dssEngine.exportProductsMasterCsvUrl();
+}
+
+export function getExportAnalysisUrl(search = "", category = "", status = "") {
+  return dssEngine.exportAnalysisCsvUrl(search, category, status);
+}
+
 export function getTemplateDownloadUrl(type) {
   return dssEngine.getTemplateDownloadUrl(type);
 }
